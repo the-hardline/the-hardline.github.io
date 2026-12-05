@@ -1,4 +1,5 @@
-# CI for the-hardline/the-hardline.github.io: on a pull request, pre-commit over the whole tree
+# CI for the-hardline/the-hardline.github.io: on a pull request and on the merge queue's group,
+# pre-commit over the whole tree
 # (the commit-time gitleaks hook). GitHub secret scanning with push protection is the
 # whole-history secret check.
 # Every action is GitHub's own and pinned by commit SHA; the only credential is the run's github.token.
@@ -6,6 +7,10 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue's group: the queue waits for this required check on the group's commit and
+  # drops the pull request when it never reports
+  # (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#triggering-merge-group-checks-with-github-actions).
+  merge_group:
 
 permissions:
   contents: read
@@ -14,7 +19,6 @@ jobs:
   # pre-commit over the hooks .pre-commit-config.yaml lists: the commit-time gitleaks hook.
   check:
     name: pre-commit (whole tree)
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
