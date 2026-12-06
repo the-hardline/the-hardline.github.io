@@ -1,31 +1,91 @@
 # auto-merge.yml — turns on GitHub's auto-merge for every ready pull request.
 #
-# The job is construct's reusable workflow, run here on the same event with this repository's
-# `auto-merge` environment, App key secret and client-id variable. What it does, and why it acts
-# as the organisation's GitHub App, is written at its head:
-# https://github.com/the-hardline/construct/blob/main/.github/workflows/auto-merge.yml
+# A copy of construct's reusable auto-merge workflow
+# (https://github.com/the-hardline/construct/blob/main/.github/workflows/auto-merge.yml), kept here
+# because a public repository cannot call a workflow in a private one
+# (https://docs.github.com/en/actions/sharing-automations/reusing-workflows#access-to-reusable-workflows).
+# Its job acts with an installation token of the organisation's App `the-hardline-build`, from the
+# `auto-merge` environment, which admits `main` only. `pull_request_target` runs `main`'s copy of
+# this file, so a pull request cannot change the job that reads the key, and the job runs no code
+# from the pull request.
 #
-# GitHub decides when the pull request merges, from the rulesets on `main`: the required checks
-# and the merge queue. `edited` takes a stacked pull request once GitHub retargets it to main. A
-# manual run takes every ready pull request that has no auto-merge yet.
+# GitHub decides when the pull request merges, from the rulesets on `main`: the required checks and
+# the merge queue. `edited` takes a stacked pull request once GitHub retargets it to main. A manual
+# run takes every ready pull request that has no auto-merge yet, such as one the queue dropped.
 name: auto-merge
 
 on:
   pull_request_target:
+    # `edited` for a base change only (the job's `if:` drops any other edit).
     types: [opened, reopened, ready_for_review, edited]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: auto-merge-${{ github.event.pull_request.number || 'all' }}
-  cancel-in-progress: true
-
 jobs:
   merge:
+    name: auto-merge
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+      github.event.pull_request.draft == false
+      && github.event.action != 'synchronize'
+      && (github.event.action != 'edited' || github.event.changes.base != null)
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && !startsWith(github.event.pull_request.head.ref, 'architect/')
+      && github.event.pull_request.user.login != 'github-actions[bot]')
+    concurrency:
+      group: auto-merge-run-${{ github.event.pull_request.number || 'all' }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: auto-merge
     permissions:
       contents: read
-      pull-requests: read
-    uses: the-hardline/construct/.github/workflows/auto-merge.yml@v1
-    secrets: inherit
+    steps:
+      - name: Mint the App's token for this repository
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BUILD_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUILD_GITHUB_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Turn on auto-merge, or merge a pull request that already meets the rules
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          base=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          if [ -n "$PR" ]; then
+            prs=$PR
+          else
+            prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&base=$base&per_page=100" \
+              --jq '.[] | select(.draft == false and .auto_merge == null and .head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("architect/") | not) and .user.login != "github-actions[bot]") | .number')
+          fi
+          status=0
+          for n in $prs; do
+            read -r draft pr_base head < <(gh api "repos/$GH_REPO/pulls/$n" --jq '"\(.draft) \(.base.ref) \(.head.sha)"')
+            if [ "$draft" != false ]; then
+              echo "#$n is a draft; it is taken when it is marked ready."
+              continue
+            fi
+            if [ "$pr_base" != "$base" ]; then
+              echo "#$n is stacked on $pr_base; it is taken when GitHub retargets it to $base."
+              continue
+            fi
+            if out=$(gh pr merge "$n" --auto --merge --match-head-commit "$head" 2>&1); then
+              echo "#$n: auto-merge on. $out"
+              continue
+            fi
+            echo "#$n: $out"
+            case "$out" in
+              *"clean status"*) gh pr merge "$n" --merge --match-head-commit "$head" || status=1 ;;
+              *) status=1 ;;
+            esac
+          done
+          exit "$status"
