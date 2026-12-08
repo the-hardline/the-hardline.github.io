@@ -52,8 +52,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The action refuses a run a GitHub App started unless the App is listed here; the
-          # build App and Dependabot open pull requests in this repository.
-          allowed_bots: "dependabot[bot],the-hardline-build[bot]"
+          # build App, Renovate and Dependabot security updates open pull requests here.
+          allowed_bots: "dependabot[bot],renovate[bot],the-hardline-build[bot]"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
