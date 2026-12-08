@@ -1,0 +1,61 @@
+// renovate.json5 — Renovate keeps this repository's pinned versions current: the action SHAs the
+// workflows pin and the `rev:` pins in .pre-commit-config.yaml.
+//
+// Every other repository extends the organisation's shared preset, renovate/default.json5 in
+// construct. This repository is public, and Renovate cannot read a private repository's preset
+// from a public one (https://docs.renovatebot.com/getting-started/private-packages/), so the
+// settings below repeat that preset's; a change to the preset changes this file in the same way.
+// A patch, minor or digest update two days old merges on its own once the checks pass, Renovate
+// merging it as a bypass actor; a major waits for the owner. The pins in auto-merge.yml are left
+// alone, because the gate-files ruleset lets only the organisation admin push that file.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "the-hardline (copy of construct renovate/default.json5): two days' wait, patch/minor/digest merge on green, majors wait for the owner.",
+  extends: ["config:recommended", ":enablePreCommit"],
+  timezone: "Australia/Adelaide",
+  semanticCommits: "enabled",
+  minimumReleaseAge: "2 days",
+  internalChecksFilter: "strict",
+  rebaseWhen: "conflicted",
+  commitBody: "update-type: {{updateType}}",
+  platformAutomerge: false,
+  packageRules: [
+    {
+      description: "Actions: one grouped pull request a month.",
+      matchManagers: ["github-actions"],
+      groupName: "GitHub Actions",
+      schedule: ["* * 1 * *"],
+    },
+    {
+      description: "pre-commit hooks: one grouped pull request a month.",
+      matchManagers: ["pre-commit"],
+      groupName: "pre-commit hooks",
+      schedule: ["* * 1 * *"],
+    },
+    {
+      description: "Patch, minor and digest updates merge on green.",
+      matchUpdateTypes: ["patch", "minor", "digest", "pinDigest"],
+      automerge: true,
+    },
+    {
+      description: "A major update always waits for the owner.",
+      matchUpdateTypes: ["major"],
+      automerge: false,
+    },
+    {
+      description: "Our own shared workflows, pinned to a major tag that construct moves itself.",
+      matchManagers: ["github-actions"],
+      matchPackageNames: ["the-hardline/**"],
+      enabled: false,
+    },
+    {
+      description: "Files the gate-files ruleset lets only the organisation admin push.",
+      matchFileNames: [
+        ".github/workflows/auto-merge.yml",
+        ".github/workflows/org-admin.yml",
+        ".github/workflows/session-pr.yml",
+      ],
+      enabled: false,
+    },
+  ],
+}
