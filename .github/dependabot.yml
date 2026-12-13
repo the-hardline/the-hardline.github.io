@@ -1,0 +1,49 @@
+# dependabot.yml — Dependabot version updates for this repository's pinned versions. It is the one
+# tool that proposes them. Each ecosystem gets one grouped pull request a month for its patch and
+# minor updates and one pull request per major update, and a version is proposed only once it is
+# seven days old (`cooldown`), so a compromised release has time to be caught and pulled first
+# (https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference).
+# The organisation's `auto-merge` workflow decides what merges alone, from the update type; a bump
+# on a code-owner path also waits for the owner's review. Our own shared workflows (`the-hardline/*`)
+# are pinned to a tag the organisation moves itself, so Dependabot leaves them alone. The `gate-files`
+# ruleset refuses any push to `auto-merge.yml` except the organisation admin's, so Dependabot leaves
+# that file alone too and a session bumps it with the owner.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    exclude-paths:
+      - .github/workflows/auto-merge.yml
+    ignore:
+      - dependency-name: the-hardline/*
+    schedule:
+      interval: monthly
+      time: "09:00"
+      timezone: Australia/Adelaide
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci
+      include: scope
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: monthly
+      time: "09:00"
+      timezone: Australia/Adelaide
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope
