@@ -9,6 +9,12 @@
 # this file, so a pull request cannot change the job that reads the key, and the job runs no code
 # from the pull request.
 #
+# A Dependabot pull request is armed only for a patch or minor update: `dependabot/fetch-metadata`
+# reads the update type from Dependabot's commit (for a grouped pull request, the largest update in
+# it), and a major update, or one with no semver type, is left for the owner. The action reads the
+# pull request with a read-only token of the App, never the one that merges. A manual run leaves
+# Dependabot's pull requests alone, because their update type is read only on their own event.
+#
 # GitHub decides when the pull request merges, from the rulesets on `main`: the required checks and
 # the merge queue. `edited` takes a stacked pull request once GitHub retargets it to main. A manual
 # run takes every ready pull request that has no auto-merge yet, such as one the queue dropped.
@@ -43,6 +49,26 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A read-only token of the same App, so the callers' `permissions` need nothing new and
+      # fetch-metadata never holds a token that can write.
+      - name: Mint a read-only token for a Dependabot pull request
+        id: read
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BUILD_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUILD_GITHUB_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Read a Dependabot pull request's update type
+        id: dependabot
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ steps.read.outputs.token }}
+
       - name: Mint the App's token for this repository
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -59,13 +85,24 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          UPDATE_TYPE: ${{ steps.dependabot.outputs.update-type }}
         run: |
           base=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          if [ -n "$PR" ] && [ "$AUTHOR" = "dependabot[bot]" ]; then
+            case "$UPDATE_TYPE" in
+              version-update:semver-patch | version-update:semver-minor) ;;
+              *)
+                echo "#$PR is a Dependabot ${UPDATE_TYPE:-update with no semver type}; it waits for the owner."
+                exit 0
+                ;;
+            esac
+          fi
           if [ -n "$PR" ]; then
             prs=$PR
           else
             prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&base=$base&per_page=100" \
-              --jq '.[] | select(.draft == false and .auto_merge == null and .head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("architect/") | not) and .user.login != "github-actions[bot]") | .number')
+              --jq '.[] | select(.draft == false and .auto_merge == null and .head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("architect/") | not) and .user.login != "github-actions[bot]" and .user.login != "dependabot[bot]") | .number')
           fi
           status=0
           for n in $prs; do
