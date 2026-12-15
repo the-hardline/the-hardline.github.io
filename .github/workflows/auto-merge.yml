@@ -1,5 +1,10 @@
 # auto-merge.yml — turns on GitHub's auto-merge for every ready pull request.
 #
+# This copy is older than construct's: it arms auto-merge when a pull request opens ready and does
+# not wait for the head's checks to be green, as construct's does. It stays a local copy because the
+# public repository cannot call the private reusable workflow, so a change to construct's file
+# reaches this one only by a pull request here.
+#
 # A copy of construct's reusable auto-merge workflow
 # (https://github.com/the-hardline/construct/blob/main/.github/workflows/auto-merge.yml), kept here
 # because a public repository cannot call a workflow in a private one
