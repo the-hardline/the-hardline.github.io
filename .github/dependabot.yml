@@ -1,7 +1,7 @@
 # dependabot.yml — Dependabot version updates for this repository's pinned versions. It is the one
-# tool that proposes them. Each ecosystem gets one grouped pull request a month for its patch and
-# minor updates and one pull request per major update, and a version is proposed only once it is
-# seven days old (`cooldown`), so a compromised release has time to be caught and pulled first
+# tool that proposes them. Each ecosystem is checked weekly and gets one grouped pull request for
+# its patch and minor updates and one pull request per major update. A version waits Dependabot's
+# default cooldown of three days, so a compromised release has time to be caught and pulled first
 # (https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference).
 # The organisation's `auto-merge` workflow decides what merges alone, from the update type; a bump
 # on a code-owner path also waits for the owner's review. Our own shared workflows (`the-hardline/*`)
@@ -17,11 +17,9 @@ updates:
     ignore:
       - dependency-name: the-hardline/*
     schedule:
-      interval: monthly
+      interval: weekly
       time: "09:00"
       timezone: Australia/Adelaide
-    cooldown:
-      default-days: 7
     groups:
       actions-minor-patch:
         applies-to: version-updates
@@ -34,11 +32,9 @@ updates:
   - package-ecosystem: pre-commit
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
       time: "09:00"
       timezone: Australia/Adelaide
-    cooldown:
-      default-days: 7
     groups:
       pre-commit-minor-patch:
         applies-to: version-updates
